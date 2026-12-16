@@ -9,6 +9,9 @@
 <meta name="theme-color" content="#F6F1EA">
 <meta name="apple-mobile-web-app-title" content="Mis clases">
 <title>Mis clases · Hera Zenter</title>
+<link rel="icon" type="image/png" sizes="32x32" href="https://static.wixstatic.com/media/9d6afa_e930e021d3564d24bc04bdc3e4c172f3~mv2.png/v1/fill/w_32,h_32/favicon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="https://static.wixstatic.com/media/9d6afa_e930e021d3564d24bc04bdc3e4c172f3~mv2.png/v1/fill/w_192,h_192/favicon.png">
+<link rel="apple-touch-icon" href="https://static.wixstatic.com/media/9d6afa_e930e021d3564d24bc04bdc3e4c172f3~mv2.png/v1/fill/w_180,h_180/icono.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500&family=Jost:wght@500;600&family=Questrial&display=swap" rel="stylesheet">
 <!-- Página personal de coaches (docs/COACHES.md). Vive en instructores.herazenter.com. Solo lectura. CSP estricta, JS aparte
@@ -63,7 +66,9 @@ input:focus{background:#fff;border-color:var(--carbon);box-shadow:0 0 0 1px var(
 .van.ll{background:var(--carbon);color:var(--marfil)}
 .clase summary svg{width:15px;height:15px;fill:none;stroke:var(--gris);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
 .clase[open] summary svg{transform:rotate(180deg)}
-.clase.paso{background:linear-gradient(90deg,var(--f,var(--lino)) 8px,#F1EEE9 8px);box-shadow:none}.clase.paso .van{background:#fff8}
+.clase.paso{background:linear-gradient(90deg,#CFCCC6 8px,#EFECE6 8px);box-shadow:none}.clase.paso summary,.clase.paso time{color:#58676E}.clase.paso summary div>span,.clase.paso time small{color:inherit}.clase.paso .van{background:#fff8}
+.corte{grid-column:1/-1;display:flex;align-items:center;gap:12px;margin:6px 0;color:var(--gris);font-size:14.5px}.corte:before,.corte:after{content:'';flex:1;border-top:1px solid var(--linea-fuerte)}
+.oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cuerpo{padding:0 16px 12px 12px}
 ul{list-style:none}li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--linea);font-size:16.5px}
 li i{font-style:normal;font-size:14.5px;color:var(--gris);white-space:nowrap}li i.si{color:var(--salvia-texto)}li i.no{color:var(--terracota)}
@@ -79,6 +84,10 @@ li i{font-style:normal;font-size:14.5px;color:var(--gris);white-space:nowrap}li 
 .pasadas{border-top:1px solid var(--linea-fuerte)}.pasadas>summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:56px;font:italic 400 23px/1.2 var(--serif);cursor:pointer;touch-action:manipulation}
 .pasadas>summary::-webkit-details-marker{display:none}.pasadas>summary small{font:15px var(--sans);color:var(--gris);margin-left:auto}
 .pasadas>summary svg{width:15px;height:15px;fill:none;stroke:var(--gris);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}.pasadas[open]>summary svg{transform:rotate(180deg)}
+.fecha{position:relative;display:flex;align-items:center;gap:12px;min-height:52px;padding:0 16px;margin-bottom:12px;background:#fff;border:1px solid var(--linea-control);border-radius:12px;font-size:16.5px}
+.fecha svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.fecha input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.fecha:focus-within{border-color:var(--carbon);box-shadow:0 0 0 1px var(--carbon)}
+#estaSemana{min-height:44px;margin:-6px 0 6px;color:var(--gris);font-size:15px;text-decoration:underline;text-underline-offset:4px}
 .grupo{display:flex;flex-direction:column;gap:22px;padding-top:6px}
 main[aria-busy=true] #lista{opacity:.45}
 @media(hover:hover) and (pointer:fine){.flecha:not(:disabled):hover{border-color:var(--carbon)}#salir:hover{color:var(--carbon)}}
@@ -105,6 +114,11 @@ main[aria-busy=true] #lista{opacity:.45}
   <div class="sem"><button class="flecha" id="antes" type="button" aria-label="Semana anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><p id="rango" aria-live="polite"></p><button class="flecha" id="despues" type="button" aria-label="Semana siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
   <p class="aviso" id="error" role="alert" hidden></p>
   <div id="lista" style="display:flex;flex-direction:column;gap:22px"></div>
+  <details class="pasadas" id="pasadas" hidden><summary>Ya pasaron<small id="cuantas"></small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary>
+    <div class="fecha"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3v4M16 3v4"/></svg><span id="fechaTxt" aria-live="polite">Elegir otra fecha</span><input id="fecha" type="date" aria-label="Ver las clases de otra fecha"></div>
+    <button id="estaSemana" type="button" hidden>Volver a las de esta semana</button>
+    <div class="grupo" id="yaLista"></div>
+  </details>
   <details class="ley"><summary>Qué significa cada símbolo<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary>
     <ul>
       <li><span class="sim"><span class="laurel"></span></span>Miembro de Hera</li>

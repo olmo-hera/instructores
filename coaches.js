@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var LLAVE = 'hera_coach_pase', $ = function (id) { return document.getElementById(id); };
-  var pase = null, semana = null, turno = 0, leida = 0, abiertas = {}, marcas = {};
+  var pase = null, semana = null, turno = 0, turnoF = 0, leida = 0, abiertas = {}, marcas = {}, consulta = null;
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   var ERRORES = { correo: 'Revisa tu correo.', pin: 'Tu PIN son 6 números.', verificacion: 'El correo o el PIN no coinciden.',
@@ -75,11 +75,26 @@
   var conCupo = function (c) { return c.cupo != null ? c.van + '/' + c.cupo : String(c.van); };
   var lugares = function (c) { return c.cupo != null ? 'van ' + c.van + ' de ' + c.cupo + ' lugares' : 'van ' + c.van; };
 
+  // Olmo, 16-dic. La clase que está corriendo vive solo en la tarjeta de arriba. Lo de hoy que ya terminó se queda en «Hoy», en gris
+  // y en su lugar, hasta 2 horas después de la última clase de su bloque (la mañana o la tarde); luego baja a «Ya pasaron».
+  function bloque(c) { return +c.hora.slice(0, 2) < 12 ? 'mañana' : 'tarde'; }
+  function enCurso(c, ahora) { return !c.paso && c.dia + 'T' + c.hora <= ahora; }
+  function minutos(ymd, h) { return Date.parse(ymd + 'T' + h + ':00Z') / 6e4; }
+  function guardada(c, d, ahora) {
+    if (!c.paso) return false;
+    if (c.dia !== d.hoy) return true;
+    var fin = Math.max.apply(null, d.clases.filter(function (x) { return x.dia === c.dia && bloque(x) === bloque(c); }).map(function (x) { return minutos(x.dia, x.fin || x.hora); }));
+    return minutos(ahora.slice(0, 10), ahora.slice(11)) >= fin + 120;
+  }
+  /** Cómo se reparte la semana a esta hora. Si cambia, la página vuelve a consultar. */
+  function reparto(d, ahora) {
+    return d.clases.map(function (c) { var t = { dia: c.dia, hora: c.hora, fin: c.fin, paso: c.paso || (!!c.fin && c.dia + 'T' + c.fin <= ahora) }; return enCurso(t, ahora) ? 'c' : guardada(t, d, ahora) ? 'g' : t.paso ? 'p' : 's'; }).join('');
+  }
+  var esEsta = function (d) { return d.desde <= d.hoy && d.hoy <= d.hasta; };
   function pintarProta(d) {
     var p = $('prota'), c = d.clases.filter(function (x) { return !x.paso; })[0];
     vaciar(p); p.hidden = !c; if (p.hidden) return;
-    var ya = c.dia + 'T' + c.hora <= d.ahora;
-    p.appendChild(el('p', 'kicker', ya ? 'En este momento' : 'Tu siguiente clase'));
+    p.appendChild(el('p', 'kicker', enCurso(c, d.ahora) ? 'En este momento' : 'Tu siguiente clase'));
     var fila = el('div', 'fila'), izq = el('div'), h = el('h2', '', c.disciplina + ' ');
     if (c.estilo) h.appendChild(el('em', '', c.estilo.toLowerCase()));
     izq.appendChild(h); izq.appendChild(el('p', 'cuando', may(diaDe(c.dia, d.hoy)) + ', ' + hora(c.hora) + ' ' + ampm(c.hora)));
@@ -91,13 +106,14 @@
     d.setAttribute('data-d', c.disciplina); d.open = !!abiertas[k];
     d.addEventListener('toggle', function () { abiertas[k] = d.open; });
     t.appendChild(el('small', '', ampm(c.hora))); m.appendChild(el('strong', '', c.disciplina)); if (c.estilo) m.appendChild(el('span', '', c.estilo));
+    if (c.paso) m.appendChild(el('span', 'oculto', 'Ya pasó'));
     var v = el('span', 'van' + (c.cupo != null && c.van >= c.cupo && !c.paso ? ' ll' : ''), conCupo(c)); v.setAttribute('role', 'img'); v.setAttribute('aria-label', lugares(c));
     s.appendChild(t); s.appendChild(m); s.appendChild(v); s.appendChild(flechita());
     var cu = alumnas(c); cu.className = 'cuerpo'; d.appendChild(s); d.appendChild(cu); return d;
   }
   function pintar(d) {
     $('nombre').textContent = d.nombre;
-    if (d.desde <= d.hoy && d.hoy <= d.hasta) pintarProta(d);
+    if (esEsta(d)) pintarProta(d);
     var r = $('rango'), a = fecha(d.desde), b = fecha(d.hasta), lu = d.clases.length; vaciar(r);
     r.appendChild(el('b', '', a.getUTCDate())); r.appendChild(document.createTextNode(a.getUTCMonth() === b.getUTCMonth() ? ' al ' : ' de ' + MESES[a.getUTCMonth()] + ' al '));
     r.appendChild(el('b', '', b.getUTCDate())); r.appendChild(document.createTextNode(' de ' + MESES[b.getUTCMonth()]));
@@ -105,30 +121,47 @@
     $('antes').disabled = !d.antes; $('despues').disabled = !d.despues;
     var L = $('lista'); vaciar(L);
     if (!lu) L.appendChild(el('p', 'nota', 'No tienes clases esta semana.'));
-    // Lo que sigue va primero; lo que ya pasó se guarda abajo. En una semana toda pasada, van a la vista.
-    var ya = d.clases.filter(function (c) { return c.paso; }), sigue = d.clases.filter(function (c) { return !c.paso; });
-    if (!sigue.length) return dias(L, ya, d);
-    dias(L, sigue, d);
-    if (ya.length) {
-      var p = el('details', 'pasadas'), s = el('summary', '', 'Ya pasaron'), q = el('div', 'grupo');
-      s.appendChild(el('small', '', ya.length === 1 ? '1 clase' : ya.length + ' clases')); s.appendChild(flechita());
-      p.open = !!abiertas.ya; p.addEventListener('toggle', function () { abiertas.ya = p.open; });
-      p.appendChild(s); p.appendChild(q); dias(q, ya, d); L.appendChild(p);
-    }
+    // En otra semana van todas a la vista. En esta, lo guardado baja a «Ya pasaron», que también trae el calendario.
+    $('pasadas').hidden = !esEsta(d); if (!esEsta(d)) return dias(L, d.clases, d);
+    var ya = d.clases.filter(function (c) { return guardada(c, d, d.ahora); }), quedan = d.clases.filter(function (c) { return !guardada(c, d, d.ahora); });
+    dias(L, quedan.filter(function (c) { return !enCurso(c, d.ahora); }), d);
+    if (lu && !quedan.length) L.appendChild(el('p', 'nota', 'Ya no tienes más clases esta semana.'));
+    $('cuantas').textContent = !ya.length ? '' : ya.length === 1 ? '1 clase' : ya.length + ' clases';
+    $('fecha').min = d.primera || d.desde; $('fecha').max = new Date(+fecha(d.hoy) - 864e5).toISOString().slice(0, 10);
+    if (!consulta) { vaciar($('yaLista')); dias($('yaLista'), ya, d); if (!ya.length) $('yaLista').appendChild(el('p', 'nota', 'Esta semana todavía no pasa ninguna.')); }
   }
   function dias(caja, clases, d) {
-    var dia = null, rej = null;
+    var dia = null, rej = null, antes = null;
     clases.forEach(function (c) {
       if (c.dia !== dia) {
-        dia = c.dia; var s = el('section', 'dia' + (dia === d.hoy ? ' hoy' : '')); rej = el('div', 'rej');
+        dia = c.dia; antes = null; var s = el('section', 'dia' + (dia === d.hoy ? ' hoy' : '')); rej = el('div', 'rej');
         s.appendChild(el('h3', '', may(diaDe(dia, d.hoy)))); s.appendChild(rej); caja.appendChild(s);
       }
-      rej.appendChild(tarjeta(c));
+      // Hoy con mañana y tarde: una línea entre las dos.
+      if (dia === d.hoy && antes === 'mañana' && bloque(c) === 'tarde') { rej.appendChild(el('p', 'corte', 'Por la tarde')); }
+      antes = bloque(c); rej.appendChild(tarjeta(c));
     });
   }
   function ver(dentro) { $('dentro').hidden = !dentro; $('puerta').hidden = dentro; $('salir').hidden = !dentro; }
   function decir(id, txt) { $(id).textContent = txt || ''; $(id).hidden = !txt; }
-  function salir(txt) { turno++; guardar(null); semana = null; abiertas = {}; marcas = {}; ['prota', 'lista', 'nombre', 'rango'].forEach(function (i) { vaciar($(i)); }); ver(false); decir('aviso', txt); }
+  function salir(txt) { turno++; guardar(null); semana = null; abiertas = {}; marcas = {}; sinFecha(); $('pasadas').open = false; ['prota', 'lista', 'yaLista', 'cuantas', 'nombre', 'rango'].forEach(function (i) { vaciar($(i)); }); ver(false); decir('aviso', txt); }
+
+  // Calendario de «Ya pasaron»: trae la semana de esa fecha y enseña solo ese día.
+  function sinFecha() { turnoF++; consulta = null; $('fecha').value = ''; $('fechaTxt').textContent = 'Elegir otra fecha'; $('estaSemana').hidden = true; }
+  function consultar(y) {
+    var mio = ++turnoF, Q = $('yaLista'), f = fecha(y); consulta = y;
+    $('fechaTxt').textContent = may(DIAS[f.getUTCDay()]) + ' ' + f.getUTCDate() + ' de ' + MESES[f.getUTCMonth()]; $('estaSemana').hidden = false;
+    vaciar(Q); Q.appendChild(el('p', 'nota', 'Buscando…'));
+    pedir('coachSemana', { pase: pase, desde: y }).then(function (d) {
+      if (mio !== turnoF) return;
+      if (!d.ok && d.error === 'pase') return salir('Vuelve a entrar con tu correo y tu PIN.');
+      if (!d.ok || y < d.desde || y > d.hasta) throw new Error(d.error);
+      guardar(d.pase); vaciar(Q);
+      var xs = d.clases.filter(function (c) { return c.dia === y; });
+      if (xs.length) { var r = el('div', 'rej'); xs.forEach(function (c) { r.appendChild(tarjeta(c)); }); Q.appendChild(r); }
+      else Q.appendChild(el('p', 'nota', 'No hay clases tuyas ese día.'));
+    }).catch(function () { if (mio === turnoF) { vaciar(Q); Q.appendChild(el('p', 'aviso', SIN_RED)); } });
+  }
 
   function cargar(desde) {
     var mio = ++turno; $('dentro').setAttribute('aria-busy', 'true');
@@ -155,8 +188,24 @@
   $('salir').addEventListener('click', function () { salir(''); });
   $('antes').addEventListener('click', function () { if (semana && semana.antes) cargar(semana.antes); });
   $('despues').addEventListener('click', function () { if (semana && semana.despues) cargar(semana.despues); });
-  // Al volver a la página se actualiza sola: la abre antes de cada clase.
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && pase && Date.now() - leida > 45000) cargar(semana && semana.desde); });
+  $('fecha').addEventListener('click', function () { try { this.showPicker(); } catch (_) {} });   // en compu, abrir el calendario con cualquier clic
+  $('fecha').addEventListener('change', function () {
+    var y = this.value; if (y === consulta) return;
+    if (!y) { sinFecha(); if (semana) pintar(semana); return; }
+    if (y >= this.min && y <= this.max) return consultar(y);
+    // Hay teléfonos que dejan elegir fuera del rango.
+    var f = fecha(this.min); sinFecha(); if (semana) pintar(semana);
+    $('yaLista').insertBefore(el('p', 'nota', 'Elige un día entre el ' + f.getUTCDate() + ' de ' + MESES[f.getUTCMonth()] + ' y ayer.'), $('yaLista').firstChild);
+  });
+  $('estaSemana').addEventListener('click', function () { sinFecha(); if (semana) pintar(semana); $('fecha').focus(); });
+  // Se actualiza sola al volver a la página, cada 5 minutos y cuando una clase empieza, termina o baja a «Ya pasaron».
+  function refrescar() { cargar(semana && !esEsta(semana) ? semana.desde : null); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && pase && Date.now() - leida > 45000) refrescar(); });
+  setInterval(function () {
+    if (document.hidden || !pase || !semana || $('dentro').hasAttribute('aria-busy')) return;
+    var va = Date.now() - leida, ahora = new Date(Date.parse(semana.ahora + ':00Z') + va).toISOString().slice(0, 16);
+    if (va > 3e5 || (va > 3e4 && reparto(semana, ahora) !== reparto(semana, semana.ahora))) refrescar();
+  }, 2e4);
 
   try { pase = localStorage.getItem(LLAVE); } catch (_) {}
   if (pase) cargar(); else ver(false);
